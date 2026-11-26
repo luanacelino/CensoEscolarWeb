@@ -88,7 +88,7 @@ function InstituicoesEnsino() {
 
   // Executa a consulta quando a página é carregada
   useEffect(() => {
-    listarInstituicoes()
+    ListarInstituicoes()
   }, [])
 
   if (carregando) {
