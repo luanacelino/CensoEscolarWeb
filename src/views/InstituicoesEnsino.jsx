@@ -1,5 +1,5 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Container,
   Table,
@@ -8,17 +8,111 @@ import {
   Row,
   Col,
   Card,
-  Button
+  Button,
+  Modal
 } from 'react-bootstrap'
-
-import dadosInstituicoes from '../datasets/instituicoes_pb_2025.json'
 
 function InstituicoesEnsino() {
   const [pesquisa, setPesquisa] = useState('')
   const [municipioSelecionado, setMunicipioSelecionado] = useState('')
   const [instituicaoSelecionada, setInstituicaoSelecionada] = useState(null)
 
-  // Organiza as instituições pela quantidade de matrículas básicas
+  const [dadosInstituicoes, setDadosInstituicoes] = useState([])
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState('')
+
+  // Controla a abertura e o fechamento do modal
+  const [mostrarModal, setMostrarModal] = useState(false)
+
+  // Busca as instituições na API
+  const listarInstituicoes = () => {
+    console.log('Listando as instituições de ensino')
+
+    setCarregando(true)
+    setErro('')
+
+    fetch('http://localhost:5000/instituicoesensino')
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error('Não foi possível buscar as instituições na API.')
+        }
+
+        return response.json()
+      })
+      .then((data) => {
+        console.log('Instituições recebidas da API:', data)
+
+        const instituicoes = Array.isArray(data) ? data : data.data || []
+        setDadosInstituicoes([...instituicoes])
+      })
+      .catch((error) => {
+        console.error('Erro na requisição da API:', error)
+        setErro(error.message || 'Erro ao conectar com a API.')
+      })
+      .finally(() => {
+        setCarregando(false)
+      })
+  }
+
+  // Exclui uma instituição da API
+  const removerInstituicao = (id, nome) => {
+    const confirmar = window.confirm(
+      `Deseja realmente excluir a instituição ${nome}?`
+    )
+
+    if (confirmar) {
+      fetch(`http://localhost:5000/instituicoesensino/${id}`, {
+        method: 'DELETE'
+      })
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error('Não foi possível excluir a instituição.')
+          }
+
+          console.log('Instituição excluída com sucesso:', id)
+
+          setDadosInstituicoes(
+            dadosInstituicoes.filter((instituicao) => instituicao.id !== id)
+          )
+
+          if (instituicaoSelecionada?.id === id) {
+            setInstituicaoSelecionada(null)
+          }
+        })
+        .catch((error) => {
+          console.error('Erro ao excluir instituição:', error)
+          window.alert('Não foi possível excluir a instituição.')
+        })
+    }
+  }
+
+  // Executa a consulta quando a página é carregada
+  useEffect(() => {
+    listarInstituicoes()
+  }, [])
+
+  if (carregando) {
+    return (
+      <Container className="mt-5 mb-5">
+        <p className="text-center">Carregando instituições de ensino...</p>
+      </Container>
+    )
+  }
+
+  if (erro) {
+    return (
+      <Container className="mt-5 mb-5">
+        <div className="alert alert-danger" role="alert">
+          <p className="mb-2">{erro}</p>
+          <Button variant="outline-danger" onClick={listarInstituicoes}>
+            Tentar novamente
+          </Button>
+        </div>
+      </Container>
+    )
+  }
+
+  // Ranking das dez maiores instituições
   const instituicoes = [...dadosInstituicoes]
     .sort(
       (a, b) =>
@@ -26,14 +120,14 @@ function InstituicoesEnsino() {
     )
     .slice(0, 10)
 
-  // Obtém os municípios sem repetição e em ordem alfabética
+  // Municípios disponíveis
   const municipios = [
     ...new Set(
       dadosInstituicoes.map((instituicao) => instituicao.no_municipio)
     )
   ].sort((a, b) => a.localeCompare(b, 'pt-BR'))
 
-  // Normaliza o texto para facilitar pesquisas com ou sem acentos
+  // Normaliza o texto para facilitar pesquisas
   function normalizarTexto(texto) {
     return String(texto || '')
       .normalize('NFD')
@@ -41,10 +135,10 @@ function InstituicoesEnsino() {
       .toLowerCase()
   }
 
-  // Verifica se existe algum filtro ativo
-  const existeFiltro = pesquisa.trim() !== '' || municipioSelecionado !== ''
+  const existeFiltro =
+    pesquisa.trim() !== '' || municipioSelecionado !== ''
 
-  // Filtra as instituições pelo nome e município
+  // Filtra as instituições
   const resultadosPesquisa = existeFiltro
     ? dadosInstituicoes
         .filter((instituicao) => {
@@ -68,12 +162,12 @@ function InstituicoesEnsino() {
         )
     : []
 
-  // Formata números no padrão brasileiro
+  // Formata números
   function formatarNumero(valor) {
     return Number(valor || 0).toLocaleString('pt-BR')
   }
 
-  // Define o destaque visual das três primeiras posições
+  // Destaque das três primeiras posições
   function obterDestaque(indice) {
     if (indice === 0) {
       return { cor: 'warning', texto: '1º lugar' }
@@ -90,7 +184,7 @@ function InstituicoesEnsino() {
     return null
   }
 
-  // Limpa todos os filtros e a instituição selecionada
+  // Limpa os filtros
   function limparPesquisa() {
     setPesquisa('')
     setMunicipioSelecionado('')
@@ -112,7 +206,7 @@ function InstituicoesEnsino() {
         </p>
       </div>
 
-      {/* Área de pesquisa e filtros */}
+      {/* Pesquisa e filtros */}
       <Card className="shadow-sm mb-4">
         <Card.Body className="p-4">
           <h4 className="mb-2">
@@ -125,22 +219,32 @@ function InstituicoesEnsino() {
           </p>
 
           <Row className="g-3">
-            {/* Pesquisa pelo nome */}
             <Col xs={12} md={7}>
               <Form.Group>
                 <Form.Label className="fw-semibold">
                   Nome da instituição
                 </Form.Label>
 
-                <Form.Control
-                  type="text"
-                  placeholder="Ex.: Escola Municipal..."
-                  value={pesquisa}
-                  onChange={(e) => {
-                    setPesquisa(e.target.value)
-                    setInstituicaoSelecionada(null)
-                  }}
-                />
+                {/* Campo de pesquisa e botão de adicionar */}
+                <div className="d-flex gap-2">
+                  <Form.Control
+                    type="text"
+                    placeholder="Ex.: Escola Municipal..."
+                    value={pesquisa}
+                    onChange={(e) => {
+                      setPesquisa(e.target.value)
+                      setInstituicaoSelecionada(null)
+                    }}
+                  />
+
+                  <Button
+                    variant="outline-primary"
+                    title="Adicionar"
+                    onClick={() => setMostrarModal(true)}
+                  >
+                    +
+                  </Button>
+                </div>
 
                 <Form.Text className="text-muted">
                   A pesquisa funciona mesmo sem acentos.
@@ -148,7 +252,6 @@ function InstituicoesEnsino() {
               </Form.Group>
             </Col>
 
-            {/* Filtro por município */}
             <Col xs={12} md={5}>
               <Form.Group>
                 <Form.Label className="fw-semibold">
@@ -180,6 +283,15 @@ function InstituicoesEnsino() {
             </Col>
           </Row>
 
+          {/* Modal vazio */}
+          <Modal
+            show={mostrarModal}
+            onHide={() => setMostrarModal(false)}
+            centered
+          >
+            <Modal.Header closeButton />
+          </Modal>
+
           {/* Resultados da pesquisa */}
           {existeFiltro && (
             <div className="mt-4">
@@ -201,32 +313,52 @@ function InstituicoesEnsino() {
                 <>
                   <div className="list-group">
                     {resultadosPesquisa.slice(0, 15).map((instituicao) => (
-                      <button
-                        type="button"
-                        key={instituicao.co_entidade}
-                        className={`list-group-item list-group-item-action ${
-                          instituicaoSelecionada?.co_entidade === instituicao.co_entidade
+                      <div
+                        key={instituicao.id}
+                        className={`list-group-item ${
+                          instituicaoSelecionada?.id === instituicao.id
                             ? 'active'
                             : ''
                         }`}
-                        onClick={() =>
-                          setInstituicaoSelecionada(instituicao)
-                        }
                       >
-                        <div className="d-flex flex-column flex-md-row justify-content-between gap-1">
-                          <span className="fw-semibold text-start">
-                            {instituicao.no_entidade}
-                          </span>
+                        <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+                          <button
+                            type="button"
+                            className="btn btn-link text-start text-decoration-none p-0 flex-grow-1"
+                            onClick={() =>
+                              setInstituicaoSelecionada(instituicao)
+                            }
+                          >
+                            <div className="d-flex flex-column flex-md-row justify-content-between gap-1">
+                              <span className="fw-semibold">
+                                {instituicao.no_entidade}
+                              </span>
 
-                          <small>
-                            {instituicao.no_municipio}
-                          </small>
+                              <small>
+                                {instituicao.no_municipio}
+                              </small>
+                            </div>
+
+                            <small>
+                              Código: {instituicao.co_entidade}
+                            </small>
+                          </button>
+
+                          <Button
+                            variant="outline-danger"
+                            size="sm"
+                            title="Excluir instituição"
+                            onClick={() =>
+                              removerInstituicao(
+                                instituicao.id,
+                                instituicao.no_entidade
+                              )
+                            }
+                          >
+                            <i className="bi bi-trash"></i> Excluir
+                          </Button>
                         </div>
-
-                        <small>
-                          Código: {instituicao.co_entidade}
-                        </small>
-                      </button>
+                      </div>
                     ))}
                   </div>
 
@@ -246,7 +378,7 @@ function InstituicoesEnsino() {
             </div>
           )}
 
-          {/* Dados da instituição selecionada */}
+          {/* Detalhes da instituição selecionada */}
           {instituicaoSelecionada && (
             <Card className="mt-4 border-primary">
               <Card.Body>
@@ -286,10 +418,7 @@ function InstituicoesEnsino() {
                   <Col xs={12} sm={6} md={4}>
                     <Card className="h-100 bg-primary text-white">
                       <Card.Body>
-                        <Card.Text>
-                          Total de matrículas
-                        </Card.Text>
-
+                        <Card.Text>Total de matrículas</Card.Text>
                         <Card.Title>
                           {formatarNumero(instituicaoSelecionada.qt_matricula)}
                         </Card.Title>
@@ -300,10 +429,7 @@ function InstituicoesEnsino() {
                   <Col xs={12} sm={6} md={4}>
                     <Card className="h-100">
                       <Card.Body>
-                        <Card.Text>
-                          Educação básica
-                        </Card.Text>
-
+                        <Card.Text>Educação básica</Card.Text>
                         <Card.Title>
                           {formatarNumero(instituicaoSelecionada.qt_mat_bas)}
                         </Card.Title>
@@ -314,10 +440,7 @@ function InstituicoesEnsino() {
                   <Col xs={12} sm={6} md={4}>
                     <Card className="h-100">
                       <Card.Body>
-                        <Card.Text>
-                          Educação infantil
-                        </Card.Text>
-
+                        <Card.Text>Educação infantil</Card.Text>
                         <Card.Title>
                           {formatarNumero(instituicaoSelecionada.qt_mat_inf)}
                         </Card.Title>
@@ -328,10 +451,7 @@ function InstituicoesEnsino() {
                   <Col xs={12} sm={6} md={4}>
                     <Card className="h-100">
                       <Card.Body>
-                        <Card.Text>
-                          Ensino fundamental
-                        </Card.Text>
-
+                        <Card.Text>Ensino fundamental</Card.Text>
                         <Card.Title>
                           {formatarNumero(instituicaoSelecionada.qt_mat_fund)}
                         </Card.Title>
@@ -342,10 +462,7 @@ function InstituicoesEnsino() {
                   <Col xs={12} sm={6} md={4}>
                     <Card className="h-100">
                       <Card.Body>
-                        <Card.Text>
-                          Ensino médio
-                        </Card.Text>
-
+                        <Card.Text>Ensino médio</Card.Text>
                         <Card.Title>
                           {formatarNumero(instituicaoSelecionada.qt_mat_med)}
                         </Card.Title>
@@ -356,10 +473,7 @@ function InstituicoesEnsino() {
                   <Col xs={12} sm={6} md={4}>
                     <Card className="h-100">
                       <Card.Body>
-                        <Card.Text>
-                          Educação profissional
-                        </Card.Text>
-
+                        <Card.Text>Educação profissional</Card.Text>
                         <Card.Title>
                           {formatarNumero(instituicaoSelecionada.qt_mat_prof)}
                         </Card.Title>
@@ -370,10 +484,7 @@ function InstituicoesEnsino() {
                   <Col xs={12} sm={6} md={4}>
                     <Card className="h-100">
                       <Card.Body>
-                        <Card.Text>
-                          Educação de jovens e adultos
-                        </Card.Text>
-
+                        <Card.Text>Educação de jovens e adultos</Card.Text>
                         <Card.Title>
                           {formatarNumero(instituicaoSelecionada.qt_mat_eja)}
                         </Card.Title>
@@ -384,10 +495,7 @@ function InstituicoesEnsino() {
                   <Col xs={12} sm={6} md={4}>
                     <Card className="h-100">
                       <Card.Body>
-                        <Card.Text>
-                          Educação especial
-                        </Card.Text>
-
+                        <Card.Text>Educação especial</Card.Text>
                         <Card.Title>
                           {formatarNumero(instituicaoSelecionada.qt_mat_esp)}
                         </Card.Title>
@@ -440,6 +548,7 @@ function InstituicoesEnsino() {
               <th scope="col">Instituição</th>
               <th scope="col">Município</th>
               <th scope="col">Matrículas básicas</th>
+              <th scope="col">Ação</th>
             </tr>
           </thead>
 
@@ -449,7 +558,7 @@ function InstituicoesEnsino() {
 
               return (
                 <tr
-                  key={instituicao.co_entidade}
+                  key={instituicao.id}
                   className={indice < 3 ? 'fw-semibold' : ''}
                 >
                   <td>
@@ -476,6 +585,22 @@ function InstituicoesEnsino() {
 
                   <td className="fw-bold">
                     {formatarNumero(instituicao.qt_mat_bas)}
+                  </td>
+
+                  <td>
+                    <Button
+                      variant="outline-danger"
+                      size="sm"
+                      title="Excluir instituição"
+                      onClick={() =>
+                        removerInstituicao(
+                          instituicao.id,
+                          instituicao.no_entidade
+                        )
+                      }
+                    >
+                      <i className="bi bi-trash"></i> Excluir
+                    </Button>
                   </td>
                 </tr>
               )
