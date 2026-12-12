@@ -12,6 +12,8 @@ import {
   Modal
 } from 'react-bootstrap'
 
+import Search from '../components/Search'
+
 function InstituicoesEnsino() {
   const [pesquisa, setPesquisa] = useState('')
   const [municipioSelecionado, setMunicipioSelecionado] = useState('')
@@ -21,13 +23,11 @@ function InstituicoesEnsino() {
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
 
-  // Controla a abertura e o fechamento do modal
   const [mostrarModal, setMostrarModal] = useState(false)
+  const [instituicaoParaEditar, setInstituicaoParaEditar] = useState(null)
 
   // Busca as instituições na API
   const listarInstituicoes = () => {
-    console.log('Listando as instituições de ensino')
-
     setCarregando(true)
     setErro('')
 
@@ -40,8 +40,6 @@ function InstituicoesEnsino() {
         return response.json()
       })
       .then((data) => {
-        console.log('Instituições recebidas da API:', data)
-
         const instituicoes = Array.isArray(data) ? data : data.data || []
         setDadosInstituicoes([...instituicoes])
       })
@@ -54,7 +52,31 @@ function InstituicoesEnsino() {
       })
   }
 
-  // Exclui uma instituição da API
+  // Abre o modal para cadastrar
+  const abrirCadastro = () => {
+    setInstituicaoParaEditar(null)
+    setMostrarModal(true)
+  }
+
+  // Abre o modal para editar
+  const abrirEdicao = (instituicao) => {
+    setInstituicaoParaEditar(instituicao)
+    setMostrarModal(true)
+  }
+
+  // Fecha o modal
+  const fecharModal = () => {
+    setMostrarModal(false)
+    setInstituicaoParaEditar(null)
+  }
+
+  // Atualiza a listagem após cadastro ou edição
+  const salvarInstituicao = () => {
+    fecharModal()
+    listarInstituicoes()
+  }
+
+  // Exclui uma instituição
   const removerInstituicao = (id, nome) => {
     const confirmar = window.confirm(
       `Deseja realmente excluir a instituição ${nome}?`
@@ -68,8 +90,6 @@ function InstituicoesEnsino() {
           if (!response.ok) {
             throw new Error('Não foi possível excluir a instituição.')
           }
-
-          console.log('Instituição excluída com sucesso:', id)
 
           setDadosInstituicoes(
             dadosInstituicoes.filter((instituicao) => instituicao.id !== id)
@@ -86,9 +106,39 @@ function InstituicoesEnsino() {
     }
   }
 
-  // Executa a consulta quando a página é carregada
+  // Botão de lixeira reutilizado nos três locais
+  const BotaoExcluir = ({ instituicao }) => (
+    <Button
+      variant="danger"
+      size="sm"
+      title="Excluir instituição"
+      aria-label="Excluir instituição"
+      className="d-flex align-items-center justify-content-center"
+      style={{
+        width: '34px',
+        height: '34px',
+        padding: 0
+      }}
+      onClick={() =>
+        removerInstituicao(instituicao.id, instituicao.no_entidade)
+      }
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width="17"
+        height="17"
+        viewBox="0 0 16 16"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z" />
+        <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1 0-2H5.5l1-1h3l1 1h3a1 1 0 0 1 1 1zM4 4v9a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4H4z" />
+      </svg>
+    </Button>
+  )
+
   useEffect(() => {
-    ListarInstituicoes()
+    listarInstituicoes()
   }, [])
 
   if (carregando) {
@@ -112,8 +162,9 @@ function InstituicoesEnsino() {
     )
   }
 
-  // Ranking das dez maiores instituições
+  // Ranking das dez maiores instituições da Paraíba
   const instituicoes = [...dadosInstituicoes]
+    .filter((instituicao) => Number(instituicao.co_uf) === 25)
     .sort(
       (a, b) =>
         Number(b.qt_mat_bas || 0) - Number(a.qt_mat_bas || 0)
@@ -225,7 +276,6 @@ function InstituicoesEnsino() {
                   Nome da instituição
                 </Form.Label>
 
-                {/* Campo de pesquisa e botão de adicionar */}
                 <div className="d-flex gap-2">
                   <Form.Control
                     type="text"
@@ -240,7 +290,7 @@ function InstituicoesEnsino() {
                   <Button
                     variant="outline-primary"
                     title="Adicionar"
-                    onClick={() => setMostrarModal(true)}
+                    onClick={abrirCadastro}
                   >
                     +
                   </Button>
@@ -283,13 +333,43 @@ function InstituicoesEnsino() {
             </Col>
           </Row>
 
-          {/* Modal vazio */}
+          {/* Modal de cadastro e edição */}
           <Modal
             show={mostrarModal}
-            onHide={() => setMostrarModal(false)}
+            onHide={fecharModal}
             centered
           >
-            <Modal.Header closeButton />
+            <Modal.Header closeButton>
+              <Modal.Title>
+                {instituicaoParaEditar
+                  ? 'Editar instituição'
+                  : 'Adicionar instituição'}
+              </Modal.Title>
+            </Modal.Header>
+
+            <Modal.Body>
+              <Search
+                instituicaoParaEditar={instituicaoParaEditar}
+                onCadastroSucesso={salvarInstituicao}
+              />
+            </Modal.Body>
+
+            <Modal.Footer>
+              <Button
+                variant="secondary"
+                onClick={fecharModal}
+              >
+                Close
+              </Button>
+
+              <Button
+                variant="primary"
+                type="submit"
+                form="formSearch"
+              >
+                Save Changes
+              </Button>
+            </Modal.Footer>
           </Modal>
 
           {/* Resultados da pesquisa */}
@@ -344,19 +424,17 @@ function InstituicoesEnsino() {
                             </small>
                           </button>
 
-                          <Button
-                            variant="outline-danger"
-                            size="sm"
-                            title="Excluir instituição"
-                            onClick={() =>
-                              removerInstituicao(
-                                instituicao.id,
-                                instituicao.no_entidade
-                              )
-                            }
-                          >
-                            <i className="bi bi-trash"></i> Excluir
-                          </Button>
+                          <div className="d-flex gap-2">
+                            <Button
+                              variant="outline-primary"
+                              size="sm"
+                              onClick={() => abrirEdicao(instituicao)}
+                            >
+                              Editar
+                            </Button>
+
+                            <BotaoExcluir instituicao={instituicao} />
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -406,6 +484,18 @@ function InstituicoesEnsino() {
                       {instituicaoSelecionada.co_entidade}
                     </div>
                   </div>
+                </div>
+
+                <div className="d-flex gap-2 mt-3">
+                  <Button
+                    variant="outline-primary"
+                    size="sm"
+                    onClick={() => abrirEdicao(instituicaoSelecionada)}
+                  >
+                    Editar
+                  </Button>
+
+                  <BotaoExcluir instituicao={instituicaoSelecionada} />
                 </div>
 
                 <hr />
@@ -588,19 +678,17 @@ function InstituicoesEnsino() {
                   </td>
 
                   <td>
-                    <Button
-                      variant="outline-danger"
-                      size="sm"
-                      title="Excluir instituição"
-                      onClick={() =>
-                        removerInstituicao(
-                          instituicao.id,
-                          instituicao.no_entidade
-                        )
-                      }
-                    >
-                      <i className="bi bi-trash"></i> Excluir
-                    </Button>
+                    <div className="d-flex justify-content-center gap-2">
+                      <Button
+                        variant="outline-primary"
+                        size="sm"
+                        onClick={() => abrirEdicao(instituicao)}
+                      >
+                        Editar
+                      </Button>
+
+                      <BotaoExcluir instituicao={instituicao} />
+                    </div>
                   </td>
                 </tr>
               )
